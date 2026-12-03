@@ -51,8 +51,8 @@ enum Role: string
     public function abilities(): array
     {
         return match ($this) {
-            self::Admin => ['site.manage'],
-            self::Manager => ['crm.work'],
+            self::Admin => ['site.manage', 'b2b.view'],
+            self::Manager => ['crm.work', 'b2b.view'],
             self::Student => ['university.study'],
             self::Superadmin => [
                 'university.manage',
@@ -67,6 +67,8 @@ enum Role: string
                 // ответа клиента, обязательно с основанием и записью в журнал.
                 'promo.admin',
                 'promo.confirm',
+                // Каталог B2B (`/b2b` в leget-main и запросы каталога в leget-api).
+                'b2b.view',
             ],
             self::Partner => [
                 // Ворота в Офис партнёра (`/partner` в leget-main). Что именно
@@ -78,11 +80,15 @@ enum Role: string
                 // подтвердить собственную сделку партнёр не может — для этого
                 // нужна `promo.confirm`, которой у роли нет.
                 'promo.partner',
+                // Каталог B2B (`/b2b` в leget-main и запросы каталога в leget-api).
+                'b2b.view',
             ],
             self::Curator => [
                 // Ворота в кабинет куратора и все действия по сопровождению.
                 // `promo.confirm` здесь нет намеренно: см. комментарий у case.
                 'promo.curate',
+                // Каталог B2B (`/b2b` в leget-main и запросы каталога в leget-api).
+                'b2b.view',
             ],
             self::Client => [
                 // Маршрута за способностью сейчас нет: профиль отдаёт открытый

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
@@ -63,6 +64,87 @@ class LeadCatcherTest extends FormTestCase
             ]);
         }
         $this->assertDatabaseCount('service_requests', 2);
+    }
+
+    public function test_promo_2_goal_requires_valid_signals_but_always_saves_and_retries_the_request(): void
+    {
+        $this->withoutMiddleware(ThrottleRequests::class);
+        Mail::shouldReceive('send')->never();
+        $owner = DB::table('users')->insertGetId(['name' => 'Owner', 'email' => 'owner@example.com', 'password' => 'unused']);
+        DB::table('licenses')->insert([
+            ['id' => 'lead-site', 'domain' => 'tenant.example', 'user_id' => $owner],
+            ['id' => 'other-site', 'domain' => 'other.example', 'user_id' => $owner],
+        ]);
+        $secret = str_repeat('s', 64);
+        $ip = '192.0.2.1';
+        config(['forms.context_secret' => $secret, 'forms.goal_hosting_cidrs' => ['198.51.100.0/24']]);
+        $sign = static function (array $data, string $purpose = '') use ($secret): string {
+            $payload = rtrim(strtr(base64_encode(json_encode($data)), '+/', '-_'), '=');
+
+            return $payload.'.'.hash_hmac('sha256', $purpose.$payload, $secret);
+        };
+        $context = fn (string $domain, string $address) =>
+            ['X-Leget-Form-Context' => $sign(['domain' => $domain, 'timestamp' => time(), 'client_ip' => $address])];
+        $ticket = fn (string $domain, string $address, int $age = 10) =>
+            $sign(['domain' => $domain, 'ip' => $address, 'opened' => time() - $age], 'leget-promo2-lead-catcher:v1:');
+        $signals = [
+            'v' => 1, 'ms' => 4100, 'trusted_submit' => true, 'submit_device' => 'keyboard',
+            'consent_trusted' => true, 'phone_input' => 1, 'paste' => true,
+        ];
+        $payload = array_replace($this->payload(), [
+            'form_id' => 'promo2-lead-catcher', 'phone' => '+79161234567',
+            'form_ticket' => $ticket('tenant.example', $ip), 'human_signals' => json_encode($signals),
+        ]);
+        $send = fn (array $data) => $this->postJson('/api/notify/service-request', $data)->assertAccepted();
+        $this->withHeaders($context('tenant.example', $ip));
+        $id = $send($payload)->assertJsonPath('goal_eligible', true)->json('id');
+        $send(array_replace($payload, ['form_ticket' => 'expired', 'human_signals' => 'changed']))
+            ->assertJsonPath('id', $id)->assertJsonPath('goal_eligible', true);
+        $details = json_decode(DB::table('service_requests')->where('id', $id)->value('details'), true);
+        $this->assertSame(['consent' => '1', '_goal_eligible' => true], $details);
+        $send(array_replace($payload, ['submission_key' => (string) Str::uuid()]))->assertJsonPath('goal_eligible', false);
+
+        foreach ([
+            ['form_ticket' => $ticket('tenant.example', $ip, 2)],
+            ['form_ticket' => $ticket('tenant.example', '192.0.2.2')],
+            ['form_ticket' => $ticket('tenant.example', $ip, 1801)],
+            ['form_ticket' => null],
+            ['company_fax' => 'filled'],
+            ['human_signals' => ['unexpected']],
+            ['human_signals' => json_encode(array_replace($signals, ['trusted_submit' => false]))],
+            ['human_signals' => json_encode(array_replace($signals, ['submit_device' => 'unknown']))],
+            ['human_signals' => json_encode(array_replace($signals, ['submit_device' => 'mouse', 'mouse_moved' => true, 'off_center' => false]))],
+            ['phone' => '+74951234567'],
+        ] as $index => $change) {
+            $attempt = array_replace($payload, ['submission_key' => (string) Str::uuid(), 'phone' => '+7916123458'.$index], $change);
+            $rejectedGoal = $send($attempt)->assertJsonPath('goal_eligible', false)->json('id');
+            $this->assertDatabaseHas('service_requests', ['id' => $rejectedGoal, 'mail_status' => 'pending']);
+        }
+
+        $this->withHeaders($context('tenant.example', '198.51.100.2'));
+        $send(array_replace($payload, [
+            'submission_key' => (string) Str::uuid(), 'phone' => '+79162223344',
+            'form_ticket' => $ticket('tenant.example', '198.51.100.2'),
+        ]))->assertJsonPath('goal_eligible', false);
+
+        $this->withHeaders($context('other.example', $ip));
+        $send(array_replace($payload, [
+            'submission_key' => (string) Str::uuid(), 'form_ticket' => $ticket('other.example', $ip),
+            'human_signals' => json_encode(array_replace($signals, [
+                'submit_device' => 'touch', 'phone_input' => 10, 'paste' => false, 'touch_input' => true,
+            ])),
+        ]))->assertJsonPath('goal_eligible', true);
+
+        $this->travel(25)->hours();
+        $this->withHeaders($context('tenant.example', $ip));
+        $send(array_replace($payload, [
+            'submission_key' => (string) Str::uuid(),
+            'human_signals' => json_encode(array_replace($signals, [
+                'submit_device' => 'mouse', 'typed' => true, 'paste' => false,
+                'mouse_moved' => true, 'off_center' => true,
+            ])),
+        ]))->assertJsonPath('goal_eligible', true);
+        $this->assertDatabaseCount('service_requests', 15);
     }
 
     public function test_smtp_failure_is_accepted_and_retried_without_duplicate(): void

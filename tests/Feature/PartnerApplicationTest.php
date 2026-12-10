@@ -226,7 +226,10 @@ class PartnerApplicationTest extends FormTestCase
         ];
 
         $this->as($user)->postJson('/api/partner/apply', $payload)->assertNotFound();
-        $this->withHeaders($this->signedFormContext('b2b.example.test'));
+        $this->withHeaders($this->signedFormContext('b2b.example.test', '192.0.2.1'));
+        $payload += $this->formGoalEvidence('promo1-b2b-partner-registration', 'b2b.example.test', '192.0.2.1', [
+            'application' => true, 'consent_trusted' => true,
+        ]);
         $this->as($user)->postJson('/api/partner/apply', array_replace($payload, ['partner_type' => 'designer']))
             ->assertUnprocessable()->assertJsonValidationErrors('partner_type');
         $this->as($user)->postJson('/api/partner/apply', array_replace($payload, ['consent' => '0']))
@@ -234,9 +237,11 @@ class PartnerApplicationTest extends FormTestCase
 
         Mail::shouldReceive('send')->once()->andThrow(new \RuntimeException('SMTP unavailable'));
         $id = $this->as($user)->postJson('/api/partner/apply', $payload)
-            ->assertStatus(202)->assertJsonPath('mail_status', 'pending')->json('id');
+            ->assertStatus(202)->assertJsonPath('mail_status', 'pending')
+            ->assertJsonPath('goal_eligible', true)->json('id');
         $this->drainFormMail();
-        $this->as($user)->postJson('/api/partner/apply', $payload)->assertStatus(202)->assertJsonPath('id', $id);
+        $this->as($user)->postJson('/api/partner/apply', array_replace($payload, ['form_ticket' => 'expired']))
+            ->assertStatus(202)->assertJsonPath('id', $id)->assertJsonPath('goal_eligible', true);
         $row = DB::table('service_requests')->where('id', $id)->first();
         $this->assertSame('promo1-b2b-partner-registration', $row->form_id);
         $this->assertSame('promo1', $row->license_id);

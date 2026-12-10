@@ -2,6 +2,9 @@
 
 return [
     'context_secret' => env('FORM_CONTEXT_SECRET'),
+    'goal_hosting_cidrs' => array_values(array_filter(array_map(
+        'trim', explode(',', env('FORM_GOAL_HOSTING_CIDRS', env('FORM_LEAD_CATCHER_HOSTING_CIDRS', '')))
+    ))),
     'recipient' => env('ADMIN_EMAIL', 'info@leget.ru'),
     // Optional server-only override, useful on staging. Never accepted from a form.
     'recipient_override' => env('FORM_RECIPIENT_OVERRIDE'),

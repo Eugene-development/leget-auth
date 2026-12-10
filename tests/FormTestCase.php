@@ -33,12 +33,29 @@ abstract class FormTestCase extends TestCase
         }
     }
 
-    protected function signedFormContext(string $domain): array
+    protected function signedFormContext(string $domain, ?string $ip = null): array
     {
         config(['forms.context_secret' => str_repeat('s', 64)]);
-        $payload = rtrim(strtr(base64_encode(json_encode(['domain' => $domain, 'timestamp' => time()])), '+/', '-_'), '=');
+        $context = ['domain' => $domain, 'timestamp' => time()];
+        if ($ip !== null) {
+            $context['client_ip'] = $ip;
+        }
+        $payload = rtrim(strtr(base64_encode(json_encode($context)), '+/', '-_'), '=');
 
         return ['X-Leget-Form-Context' => $payload.'.'.hash_hmac('sha256', $payload, config('forms.context_secret'))];
+    }
+
+    protected function formGoalEvidence(string $form, string $domain, string $ip, array $signals): array
+    {
+        $opened = ['domain' => $domain, 'ip' => $ip, 'opened' => time() - 10, 'form' => $form];
+        $payload = rtrim(strtr(base64_encode(json_encode($opened)), '+/', '-_'), '=');
+
+        return [
+            'form_ticket' => $payload.'.'.hash_hmac('sha256', 'leget-form-goal:v2:'.$payload, config('forms.context_secret')),
+            'human_signals' => json_encode($signals + [
+                'v' => 2, 'ms' => 4500, 'trusted_submit' => true, 'submit_device' => 'keyboard',
+            ]),
+        ];
     }
 
     protected function drainFormMail(): void

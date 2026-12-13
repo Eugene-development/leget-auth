@@ -108,6 +108,7 @@ Route::prefix('university')->middleware(['auth:api', 'can:university.study'])->g
     Route::get('/interviews', [UniversityController::class, 'interviews']);
     Route::get('/interviews/{slug}', [UniversityController::class, 'interviews']);
     Route::get('/resources', [UniversityController::class, 'resources']);
+    Route::post('/lesson-feedback', [UniversityController::class, 'feedback'])->middleware('throttle:10,1');
     Route::get('/dashboard', [UniversityController::class, 'dashboard']);
     Route::get('/courses/{slug}', [UniversityController::class, 'course']);
     Route::post('/courses/{slug}/assess', [UniversityController::class, 'assess'])->middleware('throttle:30,1');

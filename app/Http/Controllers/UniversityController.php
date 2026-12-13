@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\FormSubmissionService;
 use App\Services\LoginSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -92,6 +93,37 @@ final class UniversityController extends Controller
                     'counts_toward_progress' => $attempt->created_at >= ($renewalStarts[$attempt->course_slug] ?? ''),
                 ]),
             'certificates' => $certificates->map(fn ($certificate) => $this->presentCertificate($certificate, $now)),
+        ]);
+    }
+
+    public function feedback(Request $request, FormSubmissionService $forms)
+    {
+        $input = $request->validate([
+            'course_slug' => 'required|string|max:160',
+            'lesson_id' => 'required|string|max:80',
+            'message' => 'required|string|max:3000',
+            'submission_key' => 'required|uuid',
+        ]);
+        $course = $this->find($input['course_slug']);
+        $curriculum = json_decode($course->curriculum, true, 512, JSON_THROW_ON_ERROR);
+        $lesson = collect($curriculum['lessons'])->firstWhere('id', '===', $input['lesson_id']);
+        abort_unless($lesson, 404);
+
+        // University feedback belongs to the platform even on a licensed host.
+        $request->attributes->set('crm_site', null);
+        $request->attributes->set('crm_actor', $request->user()->id);
+        $row = $forms->accept([
+            'service_type' => 'lesson-feedback', 'form_id' => 'university-lesson-feedback',
+            'form_title' => 'Замечание или предложение по уроку',
+            'submission_key' => $input['submission_key'], 'message' => $input['message'],
+            'name' => $request->user()->name, 'email' => $request->user()->email,
+            'course_slug' => $course->slug, 'course_title' => $course->title,
+            'lesson_id' => $lesson['id'], 'lesson_title' => $lesson['title'],
+        ], $request);
+
+        return response()->json([
+            'success' => true, 'id' => $row->id, 'status' => $row->status,
+            'mail_status' => $row->mail_status, 'message' => 'Спасибо! Ваше сообщение принято.',
         ]);
     }
 

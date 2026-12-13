@@ -106,6 +106,10 @@ final class FormMailDelivery
                 $displayDetails['Условия расчёта'] = $estimate['note'];
             }
         }
+        if ($row->service_type === 'lesson-feedback') {
+            $displayDetails['Курс'] = $details['course_title'].' ('.$details['course_slug'].')';
+            $displayDetails['Урок'] = $details['lesson_title'].' ('.$details['lesson_id'].')';
+        }
         if (! empty($details['order_title'])) {
             $displayDetails['Заказ, указанный клиентом'] = $details['order_title'];
         }

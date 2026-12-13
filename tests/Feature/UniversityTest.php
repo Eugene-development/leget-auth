@@ -50,7 +50,10 @@ class UniversityTest extends TestCase
         $student = $this->student();
         $this->actingAs($student, 'api');
         $this->postJson('/api/university/courses/design-planning/assess', $this->payload('exam'))->assertStatus(422);
-        foreach (['lesson-1', 'lesson-2'] as $lesson) {
+        foreach ($this->lessonIds() as $lesson) {
+            if ($lesson === 'lesson-6') {
+                $this->postJson('/api/university/courses/design-planning/assess', $this->payload('exam'))->assertUnprocessable();
+            }
             $payload = $this->payload($lesson);
             $first = $this->postJson('/api/university/courses/design-planning/assess', $payload)->assertOk()->assertJsonPath('score', 100)->json('id');
             $this->postJson('/api/university/courses/design-planning/assess', $payload)->assertOk()->assertJsonPath('id', $first);
@@ -92,7 +95,9 @@ class UniversityTest extends TestCase
         $firstLesson = $this->payload('lesson-1');
         $firstExam = $this->payload('exam');
         $this->postJson($assess, $firstLesson)->assertOk();
-        $this->postJson($assess, $this->payload('lesson-2'))->assertOk();
+        foreach (array_slice($this->lessonIds(), 1) as $lesson) {
+            $this->postJson($assess, $this->payload($lesson))->assertOk();
+        }
         $firstId = $this->postJson($assess, $firstExam)->assertOk()->json('certificate_id');
         $otherId = $this->issueCertificate($student, 'design-light', $student->name);
 
@@ -106,12 +111,14 @@ class UniversityTest extends TestCase
         $this->getJson('/api/university/certificates/'.$firstId)->assertOk()
             ->assertJsonPath('certificate.expires_at', now()->toIso8601String())
             ->assertJsonPath('certificate.is_valid', false);
-        $dashboard = $this->getJson('/api/university/dashboard')->assertOk()->assertJsonCount(5, 'attempts')->json();
+        $dashboard = $this->getJson('/api/university/dashboard')->assertOk()->assertJsonCount(9, 'attempts')->json();
         $this->assertNotContains(true, array_column($dashboard['attempts'], 'counts_toward_progress'));
         $this->postJson($assess, $firstExam)->assertOk()->assertJsonPath('certificate_id', $firstId);
         $this->postJson($assess, $this->payload('exam'))->assertUnprocessable();
         $this->postJson($assess, $firstLesson)->assertOk(); // Replaying a lesson cannot refresh its pass.
-        $this->postJson($assess, $this->payload('lesson-2'))->assertOk();
+        foreach (array_slice($this->lessonIds(), 1) as $lesson) {
+            $this->postJson($assess, $this->payload($lesson))->assertOk();
+        }
         $this->postJson($assess, $this->payload('exam'))->assertUnprocessable();
 
         $this->postJson($assess, $this->payload('lesson-1'))->assertOk();
@@ -166,9 +173,16 @@ class UniversityTest extends TestCase
     {
         foreach (DB::table('university_courses')->get() as $course) {
             $curriculum = json_decode($course->curriculum, true);
-            $this->assertCount(2, $curriculum['lessons']);
-            $this->assertCount(4, $curriculum['exam']);
-            foreach ($curriculum['lessons'] as $lesson) {
+            $this->assertCount(6, $curriculum['lessons']);
+            $this->assertCount(8, $curriculum['exam']);
+            $this->assertCount(8, array_unique(array_column($curriculum['exam'], 'id')));
+            foreach ($curriculum['lessons'] as $index => $lesson) {
+                $this->assertSame('lesson-'.($index + 1), $lesson['id']);
+                if ($index >= 2) {
+                    $diagram = $lesson['sections'][2]['diagram'];
+                    $this->assertNotEmpty($diagram);
+                    $this->assertCount(1, array_unique(array_map('count', $diagram)));
+                }
                 $this->assertCount(3, $lesson['sections']);
                 $this->assertCount(2, $lesson['questions']);
                 foreach ($lesson['questions'] as $q) {
@@ -200,7 +214,7 @@ class UniversityTest extends TestCase
     public function test_unsuccessful_retake_does_not_remove_a_pass(): void
     {
         $this->actingAs($this->student(), 'api');
-        foreach (['lesson-1', 'lesson-2'] as $id) {
+        foreach ($this->lessonIds() as $id) {
             $this->postJson('/api/university/courses/design-planning/assess', $this->payload($id))->assertOk();
         }
         $payload = $this->payload('lesson-1');
@@ -331,6 +345,13 @@ class UniversityTest extends TestCase
         $user->forceFill(['role' => $role])->save();
 
         return $user;
+    }
+
+    private function lessonIds(): array
+    {
+        $curriculum = json_decode(DB::table('university_courses')->where('slug', 'design-planning')->value('curriculum'), true);
+
+        return array_column($curriculum['lessons'], 'id');
     }
 
     private function payload(string $assessment): array

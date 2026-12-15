@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Notifications\VerifyEmailNotification;
+use App\Rules\ContactPhone;
 use App\Services\LoginSession;
 use App\Services\SmartCaptchaService;
 use Exception;
@@ -55,7 +56,7 @@ class AuthController extends Controller
                 'name' => 'required|string|max:255',
                 'email' => 'required|string|email|max:255|unique:users',
                 'password' => 'required|string|min:8|confirmed',
-                'phone' => 'nullable|string|max:30',
+                'phone' => 'nullable|string|max:30|'.ContactPhone::RULE,
                 'captcha_token' => 'nullable|string',
             ]);
 

@@ -35,6 +35,7 @@ return [
         'consultation' => ['title' => 'Бесплатная консультация', 'type' => 'consultation'],
         'showroom' => ['title' => 'Записаться в салон', 'type' => 'showroom-visit'],
         'home-designer' => ['title' => 'Вызвать дизайнера на дом', 'type' => 'design-project'],
+        'kitchen-render' => ['title' => 'Заказать рендер кухни', 'type' => 'design-project'],
         'kitchen-project' => ['title' => 'Спроектировать кухню', 'type' => 'design-project'],
         'wardrobe-project' => ['title' => 'Спроектировать шкаф', 'type' => 'design-project'],
         'design-project' => ['title' => 'Заказать дизайн-проект', 'type' => 'design-project'],

@@ -16,6 +16,22 @@ use Tests\FormTestCase;
 
 class FormSubmissionTest extends FormTestCase
 {
+    public function test_letters_in_otherwise_valid_phones_are_rejected_before_intake(): void
+    {
+        $this->withoutMiddleware(ThrottleRequests::class);
+        Mail::shouldReceive('send')->never();
+        foreach (['contact', 'consultation', 'careers', 'warranty', 'subscription'] as $type) {
+            $payload = $this->payload($type) + ['email' => 'test@example.com', 'contract_number' => 'TEST-001'];
+            foreach (['+79990000000a', '+7 (999) 000-00-00Я', '123'] as $phone) {
+                $payload['phone'] = $phone;
+                $this->postJson('/api/notify/service-request', $payload)
+                    ->assertUnprocessable()->assertJsonValidationErrors('phone');
+            }
+        }
+        $this->assertDatabaseCount('service_requests', 0);
+        $this->assertDatabaseCount('service_request_mail_deliveries', 0);
+    }
+
     public function test_all_public_form_types_are_saved_and_mailed(): void
     {
         $this->withoutMiddleware(ThrottleRequests::class);
@@ -117,14 +133,16 @@ class FormSubmissionTest extends FormTestCase
     public function test_platform_contact_preserves_message_and_requires_captcha(): void
     {
         $this->mock(SmartCaptchaService::class, function ($mock) {
-            $mock->shouldReceive('clientIp')->twice()->andReturn('127.0.0.1');
+            $mock->shouldReceive('clientIp')->times(3)->andReturn('127.0.0.1');
             $mock->shouldReceive('verify')->with('bad', '127.0.0.1')->once()->andReturn(false);
-            $mock->shouldReceive('verify')->with('good', '127.0.0.1')->once()->andReturn(true);
+            $mock->shouldReceive('verify')->with('good', '127.0.0.1')->twice()->andReturn(true);
         });
         Mail::shouldReceive('send')->once();
         $payload = ['name' => 'TEST', 'email' => 'test@example.com', 'message' => 'TEST contact'];
         $this->postJson('/api/notify/contact', $payload + ['captcha_token' => 'bad'])->assertUnprocessable();
-        $this->postJson('/api/notify/contact', $payload + ['captcha_token' => 'good'])->assertSuccessful();
+        $this->postJson('/api/notify/contact', $payload + ['captcha_token' => 'good', 'phone' => '+79990000000я'])
+            ->assertUnprocessable()->assertJsonValidationErrors('phone');
+        $this->postJson('/api/notify/contact', $payload + ['captcha_token' => 'good', 'phone' => '+7 (999) 000-00-00'])->assertSuccessful();
         $this->drainFormMail();
         $this->assertDatabaseHas('service_requests', ['service_type' => 'contact', 'message' => 'TEST contact']);
     }

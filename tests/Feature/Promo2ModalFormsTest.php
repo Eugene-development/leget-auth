@@ -13,7 +13,7 @@ class Promo2ModalFormsTest extends FormTestCase
 {
     public static function forms(): array
     {
-        return array_map(fn ($kind) => [$kind], ['consultation', 'showroom', 'home-designer', 'kitchen-project', 'wardrobe-project', 'design-project', 'estimate', 'action-consultation', 'partnership', 'careers']);
+        return array_map(fn ($kind) => [$kind], ['consultation', 'showroom', 'home-designer', 'kitchen-project', 'kitchen-render', 'wardrobe-project', 'design-project', 'estimate', 'action-consultation', 'partnership', 'careers']);
     }
 
     private function payload(string $kind): array
@@ -27,6 +27,10 @@ class Promo2ModalFormsTest extends FormTestCase
             'source_url' => 'https://tenant.example/kitchens', 'consent' => '1',
             'request_subject' => 'Выбранная акция или проект',
         ];
+        if ($kind === 'kitchen-render') {
+            $payload['request_subject'] = 'Лофт';
+            $payload['source_url'] = 'https://tenant.example/styles';
+        }
         if ($kind === 'showroom') {
             $payload += ['showroom' => 'Салон на Тестовой, 7', 'visit_time' => 'В субботу после 12:00'];
         }
@@ -119,6 +123,10 @@ class Promo2ModalFormsTest extends FormTestCase
         $this->postJson('/api/notify/service-request', array_replace($this->payload('home-designer'), ['object_address' => '']))->assertUnprocessable()->assertJsonValidationErrors('object_address');
         $this->postJson('/api/notify/service-request', array_replace($this->payload('partnership'), ['designer_type' => 'unknown']))->assertUnprocessable()->assertJsonValidationErrors('designer_type');
         $this->postJson('/api/notify/service-request', array_replace($this->payload('careers'), ['email' => '']))->assertUnprocessable()->assertJsonValidationErrors('email');
+        foreach ([['email', ''], ['email', 'invalid'], ['phone', ''], ['phone', '+79990000000Я'], ['request_subject', '  ']] as [$field, $value]) {
+            $this->postJson('/api/notify/service-request', array_replace($this->payload('kitchen-render'), [$field => $value]))
+                ->assertUnprocessable()->assertJsonValidationErrors($field);
+        }
         $this->assertDatabaseCount('service_requests', 0);
     }
 }

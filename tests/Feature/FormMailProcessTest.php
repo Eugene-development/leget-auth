@@ -28,7 +28,7 @@ class FormMailProcessTest extends FormTestCase
 
     private function fixture(): string
     {
-        $this->postJson('/api/notify/service-request', ['service_type' => 'consultation', 'name' => 'Process fixture', 'phone' => '123', 'submission_key' => (string) Str::uuid()])->assertStatus(202);
+        $this->postJson('/api/notify/service-request', ['service_type' => 'consultation', 'name' => 'Process fixture', 'phone' => '+79990000000', 'submission_key' => (string) Str::uuid()])->assertStatus(202);
         $path = sys_get_temp_dir().'/leget-mail-process-'.Str::uuid().'.sqlite';
         $this->paths[] = $path;
         DB::statement('VACUUM INTO ?', [$path]);

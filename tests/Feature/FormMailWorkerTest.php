@@ -139,7 +139,7 @@ class FormMailWorkerTest extends FormTestCase
     {
         Mail::shouldReceive('send')->never();
         Schema::drop('service_request_mail_deliveries');
-        $this->postJson('/api/notify/service-request', ['service_type' => 'consultation', 'name' => 'Synthetic', 'phone' => '123'])->assertStatus(500);
+        $this->postJson('/api/notify/service-request', ['service_type' => 'consultation', 'name' => 'Synthetic', 'phone' => '+79990000000'])->assertStatus(500);
         $this->assertDatabaseCount('service_requests', 0);
         $this->assertDatabaseCount('conversions', 0);
     }

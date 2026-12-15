@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Rules\ContactPhone;
 use App\Services\FormGoalEligibility;
 use App\Services\FormSubmissionService;
 use App\Services\SmartCaptchaService;
@@ -33,7 +34,7 @@ class NotificationController extends Controller
             $validated = $request->validate([
                 'name' => 'required|string|max:255',
                 'email' => 'required|email|max:255',
-                'phone' => 'nullable|string|max:50',
+                'phone' => 'nullable|string|max:50|'.ContactPhone::RULE,
                 'company' => 'nullable|string|max:255',
                 'attribution' => 'nullable|string|max:2000',
                 'message' => 'required|string|max:5000',
@@ -113,11 +114,11 @@ class NotificationController extends Controller
                 $modal !== null => 'required|string|max:16|regex:/^\+?[0-9]{7,15}$/',
                 $isLeadCatcher, $isPromo => 'required|string|regex:/^\+7[0-9]{10}$/',
                 $isGlass => 'required|string|max:16|regex:/^\+?[0-9]{7,15}$/',
-                $isSubscription, $isWarranty => 'nullable|string|max:50',
-                $isContact, $isOrderQuestion => 'nullable|required_without:email|string|max:50',
+                $isSubscription, $isWarranty => 'nullable|string|max:50|'.ContactPhone::RULE,
+                $isContact, $isOrderQuestion => 'nullable|required_without:email|string|max:50|'.ContactPhone::RULE,
                 $isSupplier => 'nullable|required_without:email|string|max:50|regex:/^\+?[0-9]{7,15}$/',
                 $isPartnership => 'required|string|max:50|regex:/^\+?[0-9]{7,15}$/',
-                default => 'required|string|max:50',
+                default => 'required|string|max:50|'.ContactPhone::RULE,
             };
             $emailRule = match (true) {
                 $isSubscription => 'required|email|max:255',
@@ -127,13 +128,13 @@ class NotificationController extends Controller
 
             $validated = $request->validate([
                 'service_type' => ['required', Rule::in(array_diff(array_keys(config('forms.types')), ['partner-application']))],
-                'request_subject' => $modal ? 'nullable|string|max:255' : 'prohibited',
+                'request_subject' => $modalKind === 'kitchen-render' ? 'required|string|max:255' : ($modal ? 'nullable|string|max:255' : 'prohibited'),
                 'showroom' => $isPromo2Showroom ? 'nullable|string|max:255' : 'prohibited',
                 'designer_type' => $modalKind === 'partnership' ? 'required|in:studio,freelancer' : 'prohibited',
                 'name' => ($isSubscription || $isLeadCatcher || $isPromo) ? 'nullable|string|max:255' : 'required|string|max:255',
                 'phone' => $phoneRule,
                 'consent' => ($isLeadCatcher || $modal) ? 'required|accepted' : 'prohibited',
-                'email' => in_array($modalKind, ['careers', 'partnership'], true) ? 'required|email|max:255' : $emailRule,
+                'email' => in_array($modalKind, ['careers', 'partnership', 'kitchen-render'], true) ? 'required|email|max:255' : $emailRule,
                 'company' => $isSupplier ? 'required|string|max:255' : 'nullable|string|max:255',
                 'partnership_status' => 'required_if:form_id,promo1-partnership|nullable|in:referral,manufacturer,supplier,other',
                 'contract_number' => $isWarranty ? 'required|string|max:100' : 'nullable|string|max:100',

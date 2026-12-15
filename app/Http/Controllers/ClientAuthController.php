@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Enums\Role;
 use App\Models\User;
 use App\Notifications\VerifyEmailNotification;
+use App\Rules\ContactPhone;
 use App\Services\LoginSession;
 use App\Services\SmartCaptchaService;
 use App\Services\UserProfile;
@@ -58,7 +59,7 @@ final class ClientAuthController extends Controller
                 'name' => 'required|string|max:255',
                 'email' => 'required|string|email|max:255|unique:users',
                 'password' => 'required|string|min:8|confirmed',
-                'phone' => 'nullable|string|max:30',
+                'phone' => 'nullable|string|max:30|'.ContactPhone::RULE,
                 'region' => 'nullable|string|max:120',
                 'captcha_token' => 'nullable|string',
             ]);

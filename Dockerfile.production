@@ -1,10 +1,18 @@
 # Multi-stage build for Laravel backend
 FROM php:8.4-cli-alpine AS composer-build
+RUN apk add --no-cache git unzip
 COPY --from=composer:2.8 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /app
 COPY composer.json composer.lock ./
-RUN composer install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts --ignore-platform-req=ext-gd
+ENV COMPOSER_CACHE_DIR=/tmp/composer-cache
+RUN --mount=type=cache,target=/tmp/composer-cache \
+    for attempt in 1 2 3; do \
+        composer install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts --ignore-platform-req=ext-gd && break; \
+        if [ "$attempt" -eq 3 ]; then exit 1; fi; \
+        echo "composer install failed (attempt $attempt), retrying..." >&2; \
+        sleep 5; \
+    done
 
 FROM php:8.4-fpm-alpine AS production
 

@@ -10,6 +10,7 @@ use App\Enums\Role;
 use App\Models\PartnerProfile;
 use App\Models\User;
 use App\Services\FormGoalEligibility;
+use App\Services\FormGoalDelivery;
 use App\Services\FormSubmissionService;
 use App\Services\UserRole;
 use Illuminate\Http\Request;
@@ -123,6 +124,7 @@ final class PartnerApplicationController extends Controller
             'status' => $mail->status,
             'mail_status' => $mail->mail_status,
             'goal_eligible' => FormGoalEligibility::fromReceipt($submission),
+            'goal_receipt' => FormGoalDelivery::ticket($submission),
             'application' => $this->present($profile->fresh()),
             'message' => $profile->status === PartnerStatus::Approved
                 ? 'Данные партнёра обновлены.'

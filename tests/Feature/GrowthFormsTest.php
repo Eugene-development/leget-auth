@@ -107,6 +107,24 @@ class GrowthFormsTest extends FormTestCase
         $this->postJson('/api/notify/service-request', array_replace($this->payload('order-question'), ['message' => '']))->assertUnprocessable();
     }
 
+    public function test_leadid_visit_is_bound_only_to_its_signed_site(): void
+    {
+        foreach (['2026_10_03_100000_growth_insights_and_automation.php', '2026_12_15_200000_lead_id.php'] as $file) {
+            (require base_path('../leget-db/database/migrations/'.$file))->up();
+        }
+        DB::table('growth_metrika_settings')->insert(['license_id' => $this->site, 'counter_id' => '123', 'oauth_token' => '', 'lead_config' => json_encode(['mode' => 'dry_run', 'show_code' => true])]);
+        $data = ['counter' => '123', 'visitor' => (string) Str::uuid(), 'entry' => '/test?phone=123', 'yclid' => '12345678901234567890'];
+        $r = $this->withHeaders($this->siteHeaders())->postJson('/api/track/lead', $data)->assertOk();
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $r->json('code'));
+        $this->postJson('/api/track/lead', $data)->assertJsonPath('code', $r->json('code'));
+        $this->postJson('/api/track/lead', ['yclid' => '17'] + $data)->assertOk();
+        $this->assertDatabaseCount('lead_visits', 2);
+        $this->postJson('/api/track/lead', ['ticket' => $r->json('ticket'), 'client' => '456'])->assertOk();
+        $this->postJson('/api/notify/service-request', $this->payload('consultation') + ['lead_ticket' => $r->json('ticket')])->assertSuccessful();
+        $this->assertDatabaseHas('lead_cards', ['visit_id' => DB::table('lead_visits')->where('client_id', '456')->value('id')]);
+        $this->withHeaders($this->siteHeaders('other.example'))->postJson('/api/track/lead', ['ticket' => $r->json('ticket'), 'client' => '789'])->assertForbidden();
+    }
+
     private function payload(string $type): array
     {
         return ['service_type' => $type, 'form_id' => $type, 'form_title' => 'Тестовая форма', 'name' => 'Анна', 'phone' => '+79990000000', 'message' => 'Нужен расчёт', 'submission_key' => (string) Str::uuid()];

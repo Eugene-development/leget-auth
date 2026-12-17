@@ -19,18 +19,23 @@ final class FormGoalEligibility
 
     public function eligible(Request $request, ?object $site, array $data): bool
     {
+        return $this->rejection($request, $site, $data) === null;
+    }
+
+    public function rejection(Request $request, ?object $site, array $data): ?string
+    {
         $trap = $request->input('company_fax');
         $ip = $request->attributes->get('form_client_ip');
         $form = $data['form_id'] ?? '';
         if (! $site || ! is_string($ip) || ($trap !== null && $trap !== '')
             || IpUtils::checkIp($ip, config('forms.goal_hosting_cidrs'))) {
-            return false;
+            return 'antibot';
         }
         $version = $this->ticketVersion($request->input('form_ticket'), $site->domain, $ip, $form);
         $requiresConsent = ! empty($data['consent']) || $form === 'promo1-installment';
         $signals = $this->validSignals($request->input('human_signals'), $version, $requiresConsent);
         if ($signals === null) {
-            return false;
+            return $version === null ? 'invalid_ticket' : 'signals';
         }
 
         $phone = self::phoneVariants((string) ($data['phone'] ?? ''), str_ends_with($form, '-lead-catcher'));
@@ -46,7 +51,7 @@ final class FormGoalEligibility
                 || ($email !== '' && ($signals['email'] ?? null) === true),
         };
         if (! $qualifies || ($phone === [] && $email === '' && $contract === '')) {
-            return false;
+            return 'unverified_input';
         }
 
         // Serialize decisions per license to prevent simultaneous conversions for one contact.
@@ -67,7 +72,7 @@ final class FormGoalEligibility
             });
         }
 
-        return $recent->lockForUpdate()->first(['id']) === null;
+        return $recent->lockForUpdate()->first(['id']) === null ? null : 'duplicate';
     }
 
     private static function phoneVariants(string $phone, bool $russianMobile): array

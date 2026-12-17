@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClientAuthController;
 use App\Http\Controllers\EngagementTrackingController;
 use App\Http\Controllers\Crm\CrmIntakeController;
+use App\Http\Controllers\GoalRequestCountsController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PartnerApplicationController;
 use App\Http\Controllers\PartnerCompanyCardController;
@@ -23,8 +24,16 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
+Route::post('/goals/{site}/requests', [GoalRequestCountsController::class, 'daily'])
+    ->middleware(['auth:api', 'throttle:60,1']);
+Route::post('/goals/{site}/request-counts', GoalRequestCountsController::class)
+    ->middleware(['auth:api', 'throttle:60,1']);
+
 Route::post('/sms/request', [SmsAuthController::class, 'request'])->middleware('throttle:30,1');
 // Only the purpose-signed leget-main gateway context is accepted here.
+Route::post('/track/form-goal', [GoalRequestCountsController::class, 'record'])
+    ->middleware([ResolveFormSiteContext::class, 'throttle:120,1,goal-delivery:']);
+Route::post("/track/lead", App\Http\Controllers\LeadVisitController::class)->middleware([ResolveFormSiteContext::class, "throttle:30,1,lead-visit:"]);
 Route::post('/track/engagement', [EngagementTrackingController::class, 'track']);
 Route::post('/sms/verify', [SmsAuthController::class, 'verify'])->middleware('throttle:60,1');
 

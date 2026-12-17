@@ -86,8 +86,14 @@ final class FormSubmissionService
                     }
                 }
                 $details = array_intersect_key($data, array_flip(['consent', 'request_subject', 'showroom', 'designer_type', 'form_title', 'company', 'partnership_status', 'contract_number', 'position', 'partner_type', 'inn', 'website', 'partner_profile_id', 'dimensions', 'object_address', 'visit_time', 'order_id', 'order_title', 'course_slug', 'course_title', 'lesson_id', 'lesson_title']));
-                if ($channel === 'online' && $request->has('human_signals')) {
-                    $details['_goal_eligible'] = app(FormGoalEligibility::class)->eligible($request, $site, $data);
+                if ($channel === 'online' && ($site || $request->has('human_signals'))) {
+                    $reason = $request->has('human_signals')
+                        ? app(FormGoalEligibility::class)->rejection($request, $site, $data)
+                        : 'no_evidence';
+                    $details['_goal_eligible'] = $reason === null;
+                    if ($reason !== null) {
+                        $details['_goal_reason'] = $reason;
+                    }
                 }
                 $details += app(GrowthFormDetails::class)->resolve($data, $site);
                 if (isset($details['dimensions']) && is_array($details['dimensions'])) {
@@ -111,6 +117,9 @@ final class FormSubmissionService
                     DB::table('service_requests')->where('id', $id)->update($row);
                 } else {
                     DB::table('service_requests')->insert($row);
+                }
+                if ($channel === 'online' && $site && $request->filled('lead_ticket') && ($visit = LeadVisitTicket::resolve($site->id, $request->input('lead_ticket')))) {
+                    DB::table('lead_cards')->insert(['license_id'=>$site->id,'id'=>$id,'root_id'=>$id,'visit_id'=>$visit->id]);
                 }
                 foreach (array_values($files) as $i => $file) {
                     DB::table('service_request_attachments')->insert([

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Rules\ContactPhone;
 use App\Services\FormGoalEligibility;
+use App\Services\FormGoalDelivery;
 use App\Services\FormSubmissionService;
 use App\Services\SmartCaptchaService;
 use Exception;
@@ -211,6 +212,7 @@ class NotificationController extends Controller
             'mail_status' => $row->mail_status,
             'message' => 'Заявка принята и сохранена.',
             'goal_eligible' => FormGoalEligibility::fromReceipt($row),
+            'goal_receipt' => FormGoalDelivery::ticket($row),
         ], $row->mail_status === 'sent' ? 200 : 202);
     }
 }

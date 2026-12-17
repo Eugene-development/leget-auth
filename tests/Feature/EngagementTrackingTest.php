@@ -108,12 +108,17 @@ class EngagementTrackingTest extends TestCase
         $script = <<<'PHP'
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => $argv[1],
+// Configure the connection before providers resolve the shared RateLimiter.
+$app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class, function () use ($argv) {
+    config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => $argv[1],
     'database.connections.sqlite.url' => null, 'database.connections.sqlite.busy_timeout' => 5000,
+    // Reserve the writer before DatabaseStore reads the counter. SQLite cannot wait
+    // on a DEFERRED read-to-write upgrade while another worker writes a cache lock.
+    'database.connections.sqlite.transaction_mode' => 'IMMEDIATE',
     'cache.default' => 'database', 'cache.prefix' => 'engagement-process-test',
     'forms.context_secret' => 'test-only-engagement-secret-32-characters']);
-Illuminate\Support\Facades\DB::purge();
+});
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $statuses = [];
 for ($i = 0; $i < 12; $i++) {
     $request = Illuminate\Http\Request::create('/api/track/engagement', 'POST', [], [], [],
